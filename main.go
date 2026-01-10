@@ -27,8 +27,11 @@ func main() {
 			fmt.Println("error reading from client: ", err.Error())
 			return
 		}
-		fmt.Println("value: ", value)
-		conn.Write([]byte("+OK/r/n"))
+		_ = value
+		//fmt.Println(value)
+		writer := NewWriter(conn)
+		writer.Write(Value{typ: "string", str: "OK"})
+		fmt.Println(writer)
 
 	}
 
