@@ -4,15 +4,17 @@ import (
 	"bufio"
 	"fmt"
 	"io"
+	"net"
 	"strconv"
 )
 
 type Value struct {
-	typ   string
-	str   string
-	num   int
-	bulk  string
-	array []Value
+	typ     string
+	str     string
+	num     int
+	bulk    string
+	array   []Value
+	integer int
 }
 
 type Resp struct {
@@ -41,7 +43,7 @@ func (r *Resp) ReadLine() (line []byte, n int, err error) {
 		}
 		n += 1
 		line = append(line, b)
-
+		//fmt.Printf("byte received: %d ('%c')\n", b, b)
 		if len(line) >= 2 && line[len(line)-2] == '\r' {
 			break
 		}
@@ -119,7 +121,7 @@ func (r *Resp) readBulk() (Value, error) {
 
 	r.ReadLine()
 
-	fmt.Println(v)
+	//fmt.Println(v)
 	return v, nil
 
 }
@@ -130,12 +132,14 @@ func (v Value) Marshal() []byte {
 		return v.marshalArray()
 	case "bulk":
 		return v.marshalBulk()
-	case "strings":
+	case "string":
 		return v.marshalString()
 	case "null":
 		return v.marshalNull()
 	case "error":
 		return v.marshalError()
+	case "integer":
+		return v.marshalInteger()
 	default:
 		return []byte{}
 	}
@@ -174,6 +178,14 @@ func (v Value) marshalBulk() []byte {
 	return bytes
 }
 
+func (v Value) marshalInteger() []byte {
+	var bytes []byte
+	bytes = append(bytes, INTEGER)
+	bytes = append(bytes, strconv.Itoa(v.integer)...)
+	bytes = append(bytes, '\r', '\n')
+	return bytes
+}
+
 func (v Value) marshalError() []byte {
 	var bytes []byte
 	bytes = append(bytes, ERROR)
@@ -187,19 +199,21 @@ func (v Value) marshalNull() []byte {
 }
 
 type Writer struct {
-	writer io.Writer
+	writer *bufio.Writer
 }
 
-func NewWriter(w io.Writer) *Writer {
-	return &Writer{writer: w}
+func NewWriter(conn net.Conn) *Writer {
+	return &Writer{
+		writer: bufio.NewWriter(conn),
+	}
 }
 
 func (w *Writer) Write(v Value) error {
-	var bytes = v.Marshal()
+	data := v.Marshal()
 
-	_, err := w.writer.Write(bytes)
-	if err != nil {
-		return nil
+	if _, err := w.writer.Write(data); err != nil {
+		return err
 	}
-	return nil
+
+	return w.writer.Flush()
 }

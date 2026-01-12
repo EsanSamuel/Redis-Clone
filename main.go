@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"net"
+	"strings"
 )
 
 func main() {
@@ -12,27 +13,44 @@ func main() {
 		fmt.Println(err)
 		return
 	}
-	conn, err := l.Accept()
-	if err != nil {
-		fmt.Println(err)
-		panic(err)
+	for {
+		conn, err := l.Accept()
+		if err != nil {
+			fmt.Println("accept error:", err)
+			continue
+		}
+		go handleConn(conn)
 	}
+}
+
+func handleConn(conn net.Conn) {
 	defer conn.Close()
+	fmt.Println("Accepted:", conn.RemoteAddr())
+
+	resp := NewResp(conn)
+	writer := NewWriter(conn)
 
 	for {
-		resp := NewResp(conn)
 		value, err := resp.Read()
 		if err != nil {
-
-			fmt.Println("error reading from client: ", err.Error())
+			fmt.Println("read error:", err)
 			return
 		}
-		_ = value
-		//fmt.Println(value)
-		writer := NewWriter(conn)
-		writer.Write(Value{typ: "string", str: "OK"})
-		fmt.Println(writer)
 
+		if value.typ != "array" || len(value.array) == 0 {
+			writer.Write(Value{typ: "error", str: "ERR invalid request"})
+			continue
+		}
+
+		command := strings.ToUpper(value.array[0].bulk)
+		args := value.array[1:]
+
+		handler, ok := Handlers[command]
+		if !ok {
+			writer.Write(Value{typ: "error", str: "ERR unknown command"})
+			continue
+		}
+
+		writer.Write(handler(args))
 	}
-
 }
